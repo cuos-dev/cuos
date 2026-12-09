@@ -6,7 +6,9 @@ set -x
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 
 export DIALOGRC="${SCRIPT_DIR}/dialog.rc"
-VIRT_TYPE="$(systemd-detect-virt)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/lib-virt.sh"
+VIRT_TYPE="$(detect_virt)"
 if [[ "${VIRT_TYPE}" == "lxc" || "${VIRT_TYPE}" == "docker" ]]; then
   # Dont show dialogs for lxc
   exit 0

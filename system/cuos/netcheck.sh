@@ -27,6 +27,8 @@ SCRIPT_DIR=$( cd -- "$( dirname -- "$( readlink -f "${BASH_SOURCE[0]}" )" )" &> 
 
 # shellcheck source=/dev/null
 source "${SCRIPT_DIR}/lib-dns.sh"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/lib-virt.sh"
 
 CONFIG_PATH="${CONFIG_PATH:-"/system.json"}"
 CUSTOM_CA_DIR="${T_CUSTOM_CA_DIR:-"/usr/local/share/ca-certificates/custom"}"
@@ -82,7 +84,7 @@ HTTP_TYPE=""
 # these, so the tests can replace them.
 
 is_container() {
-  [[ "$(systemd-detect-virt 2>/dev/null)" =~ ^(lxc|docker)$ ]]
+  [[ "$(detect_virt)" =~ ^(lxc|docker)$ ]]
 }
 
 # One "ADDRESS DEVICE" line per default gateway, IPv4 and IPv6.

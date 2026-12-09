@@ -99,7 +99,7 @@ Additional runtime environment variables, that are set by CuOS:
 |----------|---------|
 | `SYSTEM_TYPE=cuos` | Identify environment |
 | `SYSTEM_CONFIG_PATH=/system.json` | Location of active config |
-| `VIRT_TYPE` | Result of `systemd-detect-virt` |
+| `VIRT_TYPE` | What CuOS runs on: `systemd-detect-virt`, but `docker` or `lxc` in a container on WSL 2 |
 | Positional Args | Current + previous app version (used by your entrypoint logic) |
 
 ### In-Container Hooks
@@ -131,7 +131,7 @@ What a hook is given:
 |------|------|-------------|
 | `SYSTEM_TYPE` | env | Always `cuos` for identification |
 | `SYSTEM_CONFIG_PATH` | env | Path to active config (`/system.json`) |
-| `VIRT_TYPE` | env | Result of `systemd-detect-virt` (e.g. `kvm`, `docker`, `none`) |
+| `VIRT_TYPE` | env | Result of `systemd-detect-virt` (e.g. `kvm`, `docker`, `none`); in a container on WSL 2 (Docker Desktop for Windows) the container type, not `wsl` |
 | `$1` | arg | Current application version (from `init_image_version`) |
 | `$2` | arg | Previous application version (if available) |
 

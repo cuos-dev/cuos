@@ -1,7 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-virt_type="$(systemd-detect-virt)"
+SCRIPT_DIR="$( cd -- "$( dirname -- "$( readlink -f "${BASH_SOURCE[0]}" )" )" &> /dev/null && pwd)"
+
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/lib-virt.sh"
+
+virt_type="$(detect_virt)"
 disk_total="$(df --output=size -B1 / | tail -1)"
 disk_used="$(df --output=used -B1 / | tail -1)"
 disk_free="$(df --output=avail -B1 / | tail -1)"

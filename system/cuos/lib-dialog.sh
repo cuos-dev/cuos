@@ -3,7 +3,9 @@
 
 export DIALOGRC="${SCRIPT_DIR}/dialog.rc"
 
-VIRT_TYPE="$(systemd-detect-virt)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/lib-virt.sh"
+VIRT_TYPE="$(detect_virt)"
 if [[ "${VIRT_TYPE}" == "lxc" || "${VIRT_TYPE}" == "docker" ]]; then
   exit 0
 fi

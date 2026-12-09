@@ -10,7 +10,9 @@ if [[ ! -f "/system_next.json" ]]; then
   exit 1
 fi
 
-VIRT_TYPE="$(systemd-detect-virt)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/lib-virt.sh"
+VIRT_TYPE="$(detect_virt)"
 if [[ "${VIRT_TYPE}" == "lxc" || "${VIRT_TYPE}" == "docker" ]]; then
   "${SCRIPT_DIR}/do-rollback-lxc.sh" "$@"
   exit "$?"

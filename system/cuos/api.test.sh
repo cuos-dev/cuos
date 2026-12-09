@@ -27,6 +27,23 @@ expect \
   $'{\n  "start_date": "2025-12-07T12:33:51Z",\n  "last_update_check": "2025-12-01T22:59:28Z",\n  "state": "running",\n  "last_update_date": "2025-12-01T23:00:03Z",\n  "update_state": "updated partition B to ghcr.io/cuos-dev/cuos-system-lxc:v0.4.0",\n  "slot": "B",\n  "version": "cuos-system-lxc:v0.4.0",\n  "virt_type": "test-system",\n  "local_overrides": []\n}' \
   api_main state
 
+# Docker Desktop: systemd says wsl, the container marker says docker.
+systemd-detect-virt() {
+  echo "wsl"
+}
+T_FILE_PID1_ENVIRON="$(mktemp)"
+export T_FILE_PID1_ENVIRON
+printf 'container=docker\0' >"${T_FILE_PID1_ENVIRON}"
+state_virt_type() {
+  api_main state | jq -r .virt_type
+}
+expect "api: state, virt_type on wsl" "docker" state_virt_type
+rm -f "${T_FILE_PID1_ENVIRON}"
+unset T_FILE_PID1_ENVIRON
+systemd-detect-virt() {
+  echo "test-system"
+}
+
 # mock of journalctl
 journalctl() {
 	cat <<EOF

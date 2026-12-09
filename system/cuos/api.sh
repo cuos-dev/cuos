@@ -10,6 +10,8 @@ trap '' PIPE
 source "${SCRIPT_DIR}/utils.sh"
 # shellcheck source=/dev/null
 source "${SCRIPT_DIR}/licenses.sh"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/lib-virt.sh"
 
 export CONFIG_PATH="/system.json"
 export NEXT_CONFIG_PATH="/system_next.json"
@@ -31,7 +33,7 @@ api_command_state() {
   local file_slot="${T_FILE_SLOT:-"/etc/active_slot"}"
   local file_version="${T_FILE_VERSION:-"/etc/image"}"
   local virt_type
-  virt_type="$(systemd-detect-virt)" 2>/dev/null
+  virt_type="$(detect_virt)"
 
   local version
   version="$(cat "${file_version}")"

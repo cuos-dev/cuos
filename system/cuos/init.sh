@@ -4,7 +4,9 @@
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
 export CONFIG_PATH="/system.json"
-VIRT_TYPE="$(systemd-detect-virt)"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/lib-virt.sh"
+VIRT_TYPE="$(detect_virt)"
 
 # shellcheck source=/dev/null
 source "${SCRIPT_DIR}/utils.sh"
@@ -32,13 +34,6 @@ wait_for_lxc_system_init() {
 
 patch_system_config() {
   :
-}
-
-# A variable from the container's own environment - the one docker or LXC gave
-# PID 1. systemd hands none of it on to a service, so it is read from there.
-container_env() {
-  local environ="${T_FILE_PID1_ENVIRON:-/proc/1/environ}"
-  { tr '\0' '\n' <"${environ}"; } 2>/dev/null | sed -n "s/^$1=//p" | head -n 1
 }
 
 ensure_system_config() {

@@ -14,6 +14,11 @@
 
 set -uo pipefail
 
+SCRIPT_DIR="$( cd -- "$( dirname -- "$( readlink -f "${BASH_SOURCE[0]}" )" )" &> /dev/null && pwd)"
+
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/lib-virt.sh"
+
 CONFIG_PATH="${CONFIG_PATH:-"/system.json"}"
 FILE_STATE="${T_FILE_STATE:-"/data/state.json"}"
 FILE_SLOT="${T_FILE_SLOT:-"/etc/active_slot"}"
@@ -42,7 +47,7 @@ cfg() {
 # test can replace them without a running system underneath.
 
 virt_type() {
-  systemd-detect-virt 2>/dev/null || echo "none"
+  detect_virt
 }
 
 is_container() {

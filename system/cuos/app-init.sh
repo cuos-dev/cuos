@@ -9,6 +9,8 @@ SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
 # shellcheck source=/dev/null
 source "${SCRIPT_DIR}/utils.sh"
+# shellcheck source=/dev/null
+source "${SCRIPT_DIR}/lib-virt.sh"
 
 HOME="${HOME:-/root}"
 export CONFIG_PATH="/system.json"
@@ -177,7 +179,7 @@ if ! docker ps --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}\$"; then
       ${DOCKER_ARGS} \
       --env SYSTEM_TYPE="cuos" \
       --env SYSTEM_CONFIG_PATH="/system.json" \
-      --env VIRT_TYPE="$(systemd-detect-virt)" \
+      --env VIRT_TYPE="$(detect_virt)" \
       --name "${CONTAINER_NAME}" \
       "${INITIAL_IMAGE}" \
       "${INITIAL_IMAGE_VERSION}" "${LAST_INITIAL_IMAGE_VERSION}"; then
