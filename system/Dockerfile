@@ -116,7 +116,8 @@ RUN sed -i 's/^Components: main$/Components: main non-free-firmware/' /etc/apt/s
   && rm -Rf /var/lib/docker && ln -sf /data/docker /var/lib/docker \
   && rm -Rf /var/lib/containerd && ln -sf /data/containerd /var/lib/containerd \
   && rm -Rf /root && ln -sf /data/root /root \
-  && printf "[Journal]\nStorage=persistent\nSystemMaxUse=1G\nRuntimeMaxUse=50M\nCompress=yes\nSeal=yes\nSplitMode=uid\nSyncIntervalSec=5m\nRateLimitInterval=30s\nRateLimitBurst=1000\n" >/etc/systemd/journald.conf \
+  && mkdir -p /etc/systemd/journald.conf.d \
+  && printf "[Journal]\nStorage=persistent\nSystemMaxUse=1G\nRuntimeMaxUse=50M\nCompress=yes\nSeal=yes\nSplitMode=uid\nSyncIntervalSec=5m\nRateLimitInterval=30s\nRateLimitBurst=1000\n" >/etc/systemd/journald.conf.d/99-cuos.conf \
   && rm /etc/network/interfaces
 
 # Install CuOS scripts (systemd required)
