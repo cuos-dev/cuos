@@ -3,127 +3,75 @@
 
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
-# shellcheck source=/dev/null
-source "${SCRIPT_DIR}/utils-docker-login.sh"
-
-# Create temp test directory
 TEST_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_DIR"' EXIT
 
-# Set up test environment
 export HOME="$TEST_DIR"
 export CONFIG_PATH="${TEST_DIR}/system.json"
 export DOCKER_CONFIG_FILE="${TEST_DIR}/.docker/config.json"
-export BASE64_CMD="base64"  # Ensure we use standard base64
 
 # shellcheck source=/dev/null
 source "${SCRIPT_DIR}/lib-test.sh"
 
-setup() {
-  rm -rf "${TEST_DIR:?}/.docker"
-  rm -f "$CONFIG_PATH"
-  echo '{}' > "$CONFIG_PATH"
+# $1 the configuration. Rolls it out over what is there.
+roll_out() {
+  echo "$1" >"${CONFIG_PATH}"
+  "${SCRIPT_DIR}/utils-docker-login.sh" >"${TEST_DIR}/out" 2>&1
+}
+# The logins as "server=user:password", one per line.
+logins() {
+  jq -r '.auths | to_entries[] | "\(.key)=\(.value.auth | @base64d)"' "${DOCKER_CONFIG_FILE}"
 }
 
-# Test _b64 function
-expect "_b64: simple string" "dGVzdA==" _b64 "test"
-expect "_b64: empty string" "" _b64 ""
-expect "_b64: special chars" "dGVzdDphYmM=" _b64 "test:abc"
-
-# Test init_docker_config
-init_docker_config "$DOCKER_CONFIG_FILE"
-expect_rc "init_docker_config: creates config" 0 test -f "$DOCKER_CONFIG_FILE"
-permissions="$(ls -ld "$DOCKER_CONFIG_FILE" | awk '{print $1}')"
-expect "init_docker_config: correct permissions" "-rw-------" echo "${permissions}"
-expect "init_docker_config: valid json" "{}" cat "$DOCKER_CONFIG_FILE"
-
-# Test docker_login with invalid inputs
-setup
-expect_rc "docker_login: empty server" "1" docker_login "" "user" "pass" "$DOCKER_CONFIG_FILE" 2>/dev/null
-expect_rc "docker_login: empty user" "1" docker_login "server" "" "pass" "$DOCKER_CONFIG_FILE" 2>/dev/null
-expect_rc "docker_login: empty password" "1" docker_login "server" "user" "" "$DOCKER_CONFIG_FILE" 2>/dev/null
-
-# Test docker_login with valid inputs
-setup
-init_docker_config "$DOCKER_CONFIG_FILE"
-expect_rc "docker_login: valid login" "0" docker_login "registry.example.com" "testuser" "testpass" "$DOCKER_CONFIG_FILE" 2>/dev/null
-expect "docker_login: check auth exists" "true" \
-  jq -r --arg s "registry.example.com" 'if .auths[$s].auth then "true" else "false" end' "$DOCKER_CONFIG_FILE"
-
-# Test load_update_registry
-cat > "$CONFIG_PATH" <<EOF
-{
-  "update_registry": "ghcr.io/test",
-  "update_registry_user": "testuser",
-  "update_registry_password": "testpass"
-}
-EOF
-
-expect "load_update_registry: valid config" "ghcr.io;testuser;testpass" load_update_registry "$CONFIG_PATH"
-
-# Test load_docker_registries
-cat > "$CONFIG_PATH" <<EOF
-{
-  "docker_registries": [
-    {
-      "server": "docker.io",
-      "user": "user1",
-      "password": "pass1"
-    },
-    {
-      "server": "quay.io",
-      "user": "user2",
-      "password": "pass2"
-    }
-  ]
-}
-EOF
-
-# Create a temp file to store output since we expect multiple lines
-TEMP_OUT="$(mktemp)"
-load_docker_registries "$CONFIG_PATH" > "$TEMP_OUT"
-
-expect "load_docker_registries: first entry" "docker.io;user1;pass1" head -n 1 "$TEMP_OUT"
-expect "load_docker_registries: second entry" "quay.io;user2;pass2" tail -n 1 "$TEMP_OUT"
-
-# Test incomplete registry entry
-cat > "$CONFIG_PATH" <<EOF
-{
-  "docker_registries": [
-    {
-      "server": "docker.io",
-      "user": "",
-      "password": "pass1"
-    }
-  ]
-}
-EOF
-
-expect_rc "load_docker_registries: incomplete entry" "1" load_docker_registries "$CONFIG_PATH" 2>/dev/null
-
-# Test the main functionality (script execution)
-setup
-cat > "$CONFIG_PATH" <<EOF
-{
+FULL='{
   "update_registry": "ghcr.io/test",
   "update_registry_user": "testuser",
   "update_registry_password": "testpass",
-  "docker_registries": [
-    {
-      "server": "docker.io",
-      "user": "user1",
-      "password": "pass1"
-    }
-  ]
-}
-EOF
+  "docker_registries": [{"server": "quay.io", "user": "user1", "password": "p;a:s s"}]
+}'
 
-# Source the script to run main
-"${SCRIPT_DIR}/utils-docker-login.sh" 2>/dev/null
+expect_rc "first run" 0 roll_out "${FULL}"
+expect "first run: both logins" "ghcr.io=testuser:testpass
+quay.io=user1:p;a:s s" logins
+expect "only root reads it" "-rw-------" \
+  bash -c 'ls -ld "$1" | cut -c1-10' _ "${DOCKER_CONFIG_FILE}"
+expect "the output names no password" "0" grep -c "pass\|p;a" "${TEST_DIR}/out"
 
-expect "main: update registry added" "true" \
-  jq -r --arg s "ghcr.io" 'if .auths[$s].auth then "true" else "false" end' "$DOCKER_CONFIG_FILE"
-expect "main: docker registry added" "true" \
-  jq -r --arg s "docker.io" 'if .auths[$s].auth then "true" else "false" end' "$DOCKER_CONFIG_FILE"
+inode() { ls -i "${DOCKER_CONFIG_FILE}" | awk '{print $1}'; }
+BEFORE="$(inode)"
+jq '. + {proxies: {default: {}}} | .auths["old.example"] = {auth: "eDp5"}' \
+  "${DOCKER_CONFIG_FILE}" >"${TEST_DIR}/new"
+cat "${TEST_DIR}/new" >"${DOCKER_CONFIG_FILE}"
+roll_out "$(jq 'del(.docker_registries)' <<<"${FULL}")"
+expect "a login not in the configuration goes, by hand or not" \
+  "ghcr.io=testuser:testpass" logins
+expect "anything but the logins stays" '{"default":{}}' jq -c .proxies "${DOCKER_CONFIG_FILE}"
+expect "written in place, for the containers that mount it" "${BEFORE}" inode
+
+roll_out "$(jq '.update_registry_password = "changed"' <<<"${FULL}")"
+expect "a changed password" "ghcr.io=testuser:changed" bash -c 'head -n 1 <<<"$1"' _ "$(logins)"
+
+roll_out '{"update_registry": "ghcr.io/test"}'
+expect "no credentials: no login left" "{}" jq -c .auths "${DOCKER_CONFIG_FILE}"
+
+roll_out '{"update_registry": "https://r.example:5000/x", "update_registry_user": "u", "update_registry_password": "p"}'
+expect "scheme and path are not part of the server" "r.example:5000=u:p" logins
+
+roll_out '{"update_registry": "r.example", "update_registry_user": "u", "update_registry_password": "p",
+  "docker_registries": [{"server": "r.example", "user": "own", "password": "p"}]}'
+expect "docker_registries wins for the same server" "r.example=own:p" logins
+
+expect_rc "an incomplete entry is no failure" 0 roll_out \
+  '{"docker_registries": [{"server": "a", "user": "", "password": "p"}, {"server": "b", "user": "u"}, {"server": "c", "user": "u", "password": "p"}]}'
+expect "an incomplete entry is skipped" "c=u:p" logins
+expect "and reported" "yes" bash -c 'grep -q "2 incomplete" "$1" && echo yes' _ "${TEST_DIR}/out"
+
+expect_rc "an unreadable configuration fails" 1 roll_out '{broken'
+expect "and leaves the logins" "c=u:p" logins
+
+echo "garbage" >"${DOCKER_CONFIG_FILE}"
+roll_out "${FULL}"
+expect "a broken docker config is replaced" "ghcr.io=testuser:testpass" \
+  bash -c 'head -n 1 <<<"$1"' _ "$(logins)"
 
 summary

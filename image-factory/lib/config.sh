@@ -1,10 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # What system.json says about the images to build from. Sourced, never run.
-#
-# No update_registry_proxy here: the build is not in the target infrastructure
-# yet, so that proxy might not be reachable. system/cuos/utils.sh has the
-# variant that uses it.
 
 image_url() {
   local image

@@ -158,8 +158,7 @@ CuOS update connection check - registry.example.org:443
 ...
 ```
 
-The target is the registry the update pulls from: `update_registry_proxy`, else
-`update_registry`, with `update_registry_user` / `update_registry_password`.
+The target is the registry the update pulls from: `update_registry`, with `update_registry_user` / `update_registry_password`.
 The checks, in order: router, DNS servers, DNS resolution, port, TLS handshake,
 system time, certificate / CA, hostname, TLS connection, registry answer,
 credentials. A check whose predecessor failed is **skipped**, naming the

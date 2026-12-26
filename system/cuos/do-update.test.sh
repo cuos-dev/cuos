@@ -28,7 +28,7 @@ stub arch 'echo x86_64'
 stub logger '[[ -z "${MOCK_JOURNAL:-}" || "$*" != *cuos-trace* ]] || cat >>"${MOCK_JOURNAL}"'
 stub sync ':'
 stub reboot 'echo reboot >>"${WORK_DIR}/log"'
-stub login 'exit 0'
+stub login 'echo "login ${CONFIG_PATH##*/}" >>"${WORK_DIR}/log"'
 stub docker '
 case "$1" in
   image) exit "${MOCK_PULL_RC:-0}" ;;
@@ -151,6 +151,8 @@ expect "pull: never reboots" "0" rebooted
 
 device
 expect "pull: fetched" "rc=0" run pull
+expect "pull: with the new logins, then the running system's again" \
+  "login update.json login system_A.json" bash -c 'grep "^login" "$1" | xargs' _ "${WORK_DIR}/log"
 expect "pull: writes nothing" '{"os_image_version":"v0"} none' \
   bash -c 'echo "$(jq -c . "$1") $([[ -e "$2" ]] && echo some || echo none)"' _ \
   "${T_NEXT_CONFIG_PATH}" "$(config_remote_path B)"

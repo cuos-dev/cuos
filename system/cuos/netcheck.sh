@@ -305,11 +305,11 @@ valid_host() {
   [[ ${#1} -le 253 && "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$ ]]
 }
 
-# Reads the registry the update pulls from - update_registry_proxy before
-# update_registry, as image_url in utils.sh does - and its credentials.
+# Reads the registry the update pulls from, as image_url in utils.sh does, and
+# its credentials.
 load_target() {
   local registry
-  registry="$(jq -r '(.update_registry_proxy // .update_registry) // empty' "${CONFIG_PATH}" 2>/dev/null)"
+  registry="$(jq -r '.update_registry // empty' "${CONFIG_PATH}" 2>/dev/null)"
   REG_USER="$(jq -r '.update_registry_user // .update_server_user // ""' "${CONFIG_PATH}" 2>/dev/null)"
   REG_PASS="$(jq -r '.update_registry_password // .update_server_password // ""' "${CONFIG_PATH}" 2>/dev/null)"
 

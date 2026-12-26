@@ -116,7 +116,7 @@ target_is_local() {
 # running one: image_is_installed has turned that case away before this.
 #
 # Compared by id as well: /etc/image may name the running image under another
-# registry name (update_registry_proxy changed), and its digest then looks like
+# registry name (update_registry changed), and its digest then looks like
 # a different image.
 remove_pulled_image() {
   local id active

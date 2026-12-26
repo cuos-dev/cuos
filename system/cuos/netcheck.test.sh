@@ -128,8 +128,6 @@ target_of() {
 expect "target: name" "registry.example.org 443 0" target_of '{"update_registry": "registry.example.org"}'
 expect "target: path and scheme dropped" "registry.example.org 443 0" target_of '{"update_registry": "https://registry.example.org/cuos/"}'
 expect "target: port" "registry.example.org 5000 0" target_of '{"update_registry": "registry.example.org:5000/cuos"}'
-expect "target: proxy wins, as in image_url" "mirror.example.net 443 0" \
-  target_of '{"update_registry": "registry.example.org", "update_registry_proxy": "mirror.example.net/cuos"}'
 expect "target: IPv4" "192.0.2.10 443 1" target_of '{"update_registry": "192.0.2.10/cuos"}'
 expect "target: IPv6 with port" "2001:db8::1 8443 1" target_of '{"update_registry": "[2001:db8::1]:8443"}'
 expect "target: none" "invalid" target_of '{}'

@@ -86,6 +86,12 @@ if [[ "${ACTION}" == "update" ]]; then
   state jq '.last_update_check = (now | todate)'
 fi
 
+# The logins are the ones of the configuration to install. The running system
+# goes on with its own, unless the reboot comes first.
+restore_docker_login() {
+  CONFIG_PATH="${ACTIVE_CONFIG_PATH}" "${T_DOCKER_LOGIN:-"${SCRIPT_DIR}/utils-docker-login.sh"}" >/dev/null
+}
+trap restore_docker_login EXIT
 "${T_DOCKER_LOGIN:-"${SCRIPT_DIR}/utils-docker-login.sh"}" || raise 33 "Docker login failed"
 
 step "Fetching the updater ${UPDATE_IMAGE}"

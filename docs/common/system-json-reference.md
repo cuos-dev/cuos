@@ -13,7 +13,6 @@ Schema for configuring CuOS system parameters including networking, update sourc
 |Name|Type|Description|Required|
 |----|----|-----------|--------|
 |**update\_registry**|`string`|URL of the registry used for system updates (e.g., https://update.example.com)<br/>||
-|**update\_registry\_proxy**|`string`|URL of the registry proxy used for system updates<br/>||
 |**update\_registry\_user**|`string`|Username for accessing the update registry<br/>||
 |**update\_registry\_password**|`string`|Password for accessing the update registry<br/>||
 |**hostname**|`string`|Fully Qualified Domain Name (FQDN) of the system<br/>||
@@ -110,4 +109,4 @@ SSH public keys accepted for root login, written to /root/.ssh/authorized_keys o
 the schema CuOS validates `system.json` against at boot. Edit the schema, then run
 `npm run docs:system-json`.*
 
-<!-- schema-sha256: 105ca915ecdf3a27102420cb608b66b66149bd7429c3ec28989bc8d9bc18d722 -->
+<!-- schema-sha256: edb77c65787b797e02cdec6fb742b422de7cd181ef15e6625a88409a4d8a229c -->

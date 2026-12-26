@@ -465,7 +465,7 @@ expect_rc "check_space_after_pull: an update deletes the slot before it unpacks"
 MOCK_SLOT_KB=0
 rm -rf "${CONTAINER_ROOTFS_FS}"
 
-# The running image under another registry name - update_registry_proxy
+# The running image under another registry name - update_registry
 # changed. Its digest is new to /etc/image, its id is not.
 reset_images
 MOCK_REF["${IMAGE}"]="id-active"
