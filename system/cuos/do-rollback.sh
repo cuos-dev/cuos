@@ -1,8 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-set -x
-
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
 if [[ ! -f "/system_next.json" ]]; then
@@ -20,6 +18,10 @@ fi
 
 # shellcheck source=/dev/null
 source "${SCRIPT_DIR}/utils.sh"
+trace_to_journal
+# The scripts called from here trace themselves; bash takes the target from the
+# environment.
+export BASH_XTRACEFD
 
 TARGET_BOOT_PARTITION="${TARGET_BOOT_PARTITION:-"LABEL=boot"}"
 export TARGET_BOOT="${TARGET_BOOT:-"/mnt/boot"}"
@@ -37,7 +39,8 @@ if [[ "${CURRENT_SLOT}" == "A" ]]; then
 fi
 
 REASON="$1"
-"${SCRIPT_DIR}/dialog-failed.sh" "CRITICAL: Perfoming Rollback to slot ${SLOT}: ${REASON}"
+step "Rolling back to slot ${SLOT}: ${REASON}"
+"${SCRIPT_DIR}/dialog-failed.sh" "CRITICAL: Performing Rollback to slot ${SLOT}: ${REASON}"
 
 # set update state: Rollback because of ${REASON}"
 state '.state' 'rollback'
@@ -60,7 +63,7 @@ sync
 umount "${TARGET_BOOT}" || umount -l "${TARGET_BOOT}" || {
     echo "Warning: Failed to unmount ${TARGET_BOOT}. Is it busy?"
 }
-echo "Boot configuration updated for rollback."
+step "Boot configuration switched to slot ${SLOT}"
 
-echo "Rebooting ..."
+step "Rebooting into slot ${SLOT}"
 reboot
