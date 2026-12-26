@@ -17,25 +17,7 @@
       "description": "Password for accessing the update registry"
     },
     "docker_registries": {
-      "type": "array",
-      "description": "Logins for further registries",
-      "items": {
-        "type": "object",
-        "properties": {
-          "server": {
-            "type": "string",
-            "description": "Host name of the registry, with its port if it is not 443 (e.g., registry.example.com:5000)"
-          },
-          "user": {
-            "type": "string",
-            "description": "Username for accessing the registry"
-          },
-          "password": {
-            "type": "string",
-            "description": "Password for accessing the registry"
-          }
-        }
-      }
+      "description": "Logins for further registries: a list of objects with server, user and password. The server is the host name, with its port if it is not 443; docker.io for Docker Hub. An entry that lacks one of the three is skipped"
     },
     "hostname": {
       "type": "string",

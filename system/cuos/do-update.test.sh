@@ -38,11 +38,15 @@ case "$1" in
   run)
     echo "run $*" >>"${WORK_DIR}/log"
     echo "==> Fetching the system"
+    echo "  indented noise"
     echo "layer noise"
     echo "+ traced" >&2
     echo "Error: the reason" >&2
     echo "       and its second line" >&2
     echo "noise" >&2
+    echo "docker: no such thing" >&2
+    echo "+ jq {" >&2
+    echo "  continued trace" >&2
     echo "docker: no such thing" >&2
     printf "Run docker --help" >&2
     exit "${MOCK_RUN_RC:-0}" ;;
@@ -194,7 +198,7 @@ expect "output: the steps, and the updater's" \
   "==> Fetching the updater registry.local/cuos/updater
 ==> Fetching the system
 ==> Update installed, rebooting into slot B" grep "^==>" "${WORK_DIR}/terminal"
-expect "output: the updater's error and the docker client's" "2" \
+expect "output: the updater's error and the docker client's" "3" \
   grep -cE "^(Error: the reason|docker: no such thing)$" "${WORK_DIR}/terminal"
 expect "output: with the lines that belong to them" "2" \
   grep -cE "^(       and its second line|Run docker --help)$" "${WORK_DIR}/terminal"

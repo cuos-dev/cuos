@@ -149,7 +149,9 @@ replace_file_content() {
   dest="$(readlink -f -- "$1")" || return 1
   new="${dest}.new"
 
-  if ! cat >"${new}" || ! sync -- "${new}"; then
+  # Root's alone: the content can be the configuration.
+  rm -f -- "${new}"
+  if ! (umask 077 && cat >"${new}") || ! sync -- "${new}"; then
     rm -f -- "${new}"
     return 1
   fi

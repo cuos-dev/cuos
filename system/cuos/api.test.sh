@@ -102,6 +102,7 @@ api_do_update() {
   echo "$1" >"${WORK_DIR}/action"
   jq -c . "$2" >"${WORK_DIR}/given"
   jq -c .changed "$3" >"${WORK_DIR}/changed"
+  ls -l "$2" "$3" | cut -c1-10 | xargs >"${WORK_DIR}/modes"
   return "${MOCK_DO_UPDATE_RC}"
 }
 api_reinit() {
@@ -323,5 +324,8 @@ expect "api_handle_code: an updater that cannot pull" \
 expect "api_handle_code: an update that worked" \
   '{"err":0,"message":"os update successful"}' \
   api_handle_code 0
+
+expect "update: the configuration and the plan are root's alone" "-rw------- -rw-------" \
+  cat "${WORK_DIR}/modes"
 
 summary

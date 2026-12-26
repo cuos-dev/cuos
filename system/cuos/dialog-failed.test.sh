@@ -29,7 +29,7 @@ call_sites_without_reboot() {
     END { if (open) print open }' "${1:-"${SCRIPT_DIR}/init.sh"}"
 }
 expect "init.sh reboots after every call" "" call_sites_without_reboot
-sed '0,/^ *\/sbin\/reboot$/{//d}' "${SCRIPT_DIR}/init.sh" >"${BIN}/init-broken.sh"
+awk '!gone && /^ *\/sbin\/reboot$/ { gone = 1; next } { print }' "${SCRIPT_DIR}/init.sh" >"${BIN}/init-broken.sh"
 expect "and the check sees one that does not" "1" \
   bash -c 'grep -c . <<<"$1"' _ "$(call_sites_without_reboot "${BIN}/init-broken.sh")"
 for file in do-rollback.sh do-rollback-lxc.sh; do

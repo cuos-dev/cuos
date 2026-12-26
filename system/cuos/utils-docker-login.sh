@@ -43,6 +43,9 @@ JQ_LOGINS='
   def server: tostring | sub("^[a-z]+://"; "") | split("/")[0];
   def usable: type == "object" and all(.server, .user, .password;
     (type == "string" and . != "") or type == "number");
+  # Docker looks its Hub up under this name only.
+  def docker_key: tostring
+    | if IN("docker.io", "index.docker.io") then "https://index.docker.io/v1/" else . end;
   def registries: .docker_registries // [] | if type == "array" then .[] else . end;
 '
 
@@ -55,7 +58,7 @@ wanted_auths() {
       password: (.update_registry_password // .update_server_password)},
      registries]
     | map(select(usable))
-    | map({key: (.server | tostring),
+    | map({key: (.server | docker_key),
            value: {auth: ("\(.user):\(.password)" | @base64)}})
     | from_entries' "$1" 2>/dev/null
 }

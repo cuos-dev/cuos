@@ -61,6 +61,10 @@ roll_out '{"update_registry": "r.example", "update_registry_user": "u", "update_
   "docker_registries": [{"server": "r.example", "user": "own", "password": "p"}]}'
 expect "docker_registries wins for the same server" "r.example=own:p" logins
 
+roll_out '{"docker_registries": [{"server": "docker.io", "user": "u", "password": 123}]}'
+expect "Docker Hub under the name docker looks for, a number as password" \
+  "https://index.docker.io/v1/=u:123" logins
+
 expect_rc "an incomplete entry is no failure" 0 roll_out \
   '{"docker_registries": [{"server": "a", "user": "", "password": "p"}, {"server": "b", "user": "u"}, {"server": "c", "user": "u", "password": "p"}]}'
 expect "an incomplete entry is skipped" "c=u:p" logins

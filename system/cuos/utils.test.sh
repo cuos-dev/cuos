@@ -128,4 +128,18 @@ expect "replace_file_content: and no file.new" "system_A.json system_B.json" \
   bash -c "cd '${REPLACE_DIR}/data' && echo *"
 rm -rf "${REPLACE_DIR}"
 
+# The file in between holds the same secrets.
+REPLACE_DIR="$(mktemp -d)"
+echo old >"${REPLACE_DIR}/file"
+mode_of_new() {
+  (
+    umask 022
+    sync() { [[ "$2" != *.new ]] || ls -l "$2" | cut -c1-10; }
+    replace_file_content "${REPLACE_DIR}/file" <<<"new"
+  )
+}
+expect "replace_file_content: its temporary file is the owner's alone" "-rw-------" mode_of_new
+expect "replace_file_content: replaced" "new" cat "${REPLACE_DIR}/file"
+rm -rf "${REPLACE_DIR}"
+
 summary

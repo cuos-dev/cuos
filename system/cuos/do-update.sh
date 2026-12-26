@@ -15,8 +15,8 @@ fi
 source "${SCRIPT_DIR}/utils.sh"
 trace_to_journal
 
-# $1 a pattern. Passes on the lines a person is to read, with the indented lines
-# that continue one. The updater traces itself, and all it prints is in the
+# $1 a pattern, $2 "errors" to pass on the indented lines that continue one as
+# well. Passes on the lines a person is to read. The updater traces itself, and all it prints is in the
 # journal already (--log-driver=journald). Not so what the docker client says:
 # everything after its "docker: " is passed on, but for traced lines.
 only_lines() {
@@ -27,6 +27,10 @@ only_lines() {
       shown=1
       [[ "${line}" != "docker: "* ]] || docker=1
     elif [[ "${line}" == "+"* ]]; then
+      # What follows may continue the traced command.
+      shown=""
+      docker=""
+    elif [[ "${2:-}" != "errors" ]]; then
       shown=""
     elif [[ -z "${docker}" && ( -z "${shown}" || "${line}" != " "* ) ]]; then
       shown=""
@@ -42,7 +46,7 @@ only_lines() {
 # streams are read apart, with "docker: ..." being the client's own failure: in one pipe a step line can land inside a traced one.
 run_updater() {
   local errors_fd errors_pid rc
-  exec {errors_fd}> >(only_lines '^(Error|Info|Warning|docker): ' >&2)
+  exec {errors_fd}> >(only_lines '^(Error|Info|Warning|docker): ' errors >&2)
   errors_pid="$!"
   "$@" 2>&"${errors_fd}" | only_lines '^==> '
   rc="${PIPESTATUS[0]}"
@@ -104,7 +108,11 @@ fi
 UPDATE_DOCKER_CONFIG="$(mktemp -d "${T_RUN_DIR:-"/run"}/cuos-docker.XXXXXX")" \
   || raise 33 "Could not create a docker config for the update"
 trap 'rm -rf -- "${UPDATE_DOCKER_CONFIG}"' EXIT
-cp -- "${T_DOCKER_CONFIG:-"/root/.docker/config.json"}" "${UPDATE_DOCKER_CONFIG}/config.json" 2>/dev/null
+# Under the lock of the login script, which writes the file in place.
+(
+  flock -s 200
+  cp -- "${T_DOCKER_CONFIG:-"/root/.docker/config.json"}" "${UPDATE_DOCKER_CONFIG}/config.json"
+) 200>>"${T_DOCKER_CONFIG:-"/root/.docker/config.json"}.lock" 2>/dev/null
 export DOCKER_CONFIG="${UPDATE_DOCKER_CONFIG}"
 DOCKER_CONFIG_FILE="${UPDATE_DOCKER_CONFIG}/config.json" \
   "${T_DOCKER_LOGIN:-"${SCRIPT_DIR}/utils-docker-login.sh"}" || raise 33 "Docker login failed"
