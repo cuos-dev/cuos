@@ -14,6 +14,9 @@ source "${SCRIPT_DIR}/lib-virt.sh"
 
 HOME="${HOME:-/root}"
 export CONFIG_PATH="/system.json"
+# What kind of update this start belongs to, read further down. action_on_failure
+# can come first.
+UPDATE=0
 
 init_dialogs() {
   INSTALL_MENU="$(jq -r '.install_menu // false' "${CONFIG_PATH}")"
@@ -130,7 +133,6 @@ done
 
 IMAGE_RUNNING=$(docker image inspect --format '{{index .RepoDigests 0}}' "${INITIAL_IMAGE}" 2>/dev/null | cut -d'@' -f2)
 
-UPDATE=0
 if [[ -f "/data/run-update" ]]; then
   UPDATE=1
   rm -f "/data/run-update"
