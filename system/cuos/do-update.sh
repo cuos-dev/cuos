@@ -1,8 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-set -x
-
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
 # shellcheck source=/dev/null
@@ -15,6 +13,31 @@ fi
 
 # shellcheck source=/dev/null
 source "${SCRIPT_DIR}/utils.sh"
+trace_to_journal
+
+# $1 a pattern. Passes on the lines a person is to read. The updater traces
+# itself, and all it prints is in the journal already (--log-driver=journald).
+only_lines() {
+  local line
+  local -; set +x
+  while IFS= read -r line; do
+    [[ "${line}" =~ $1 ]] && printf '%s\n' "${line}"
+  done
+  return 0
+}
+
+# Runs "$@", a docker run of the updater, and returns its exit code. Its two
+# streams are read apart, with "docker: ..." being the client's own failure: in one pipe a step line can land inside a traced one.
+run_updater() {
+  local errors_fd errors_pid rc
+  exec {errors_fd}> >(only_lines '^(Error|Info|Warning|docker): ' >&2)
+  errors_pid="$!"
+  "$@" 2>&"${errors_fd}" | only_lines '^==> '
+  rc="${PIPESTATUS[0]}"
+  exec {errors_fd}>&-
+  wait "${errors_pid}"
+  return "${rc}"
+}
 
 # $1 is "update" or "pull", $2 the effective configuration to update to, $3
 # the plan it comes from (lib-config.sh, config_plan_update). The configuration
@@ -56,7 +79,7 @@ IMAGE_VERSION_STRING="${OS_IMAGE}@${OS_DIGEST}"
 
 if [[ "${IMAGE_VERSION_STRING}" == "$(cat "${FILE_IMAGE}")" ]]; then
   report_info "cuos:update:not_needed" "The system is up-to-date"
-  raise_info 22 "No new image version available. Exiting (pre)"
+  raise_info 22 "The system is up to date: ${OS_IMAGE}"
 fi
 
 if [[ "${ACTION}" == "update" ]]; then
@@ -65,7 +88,8 @@ fi
 
 "${T_DOCKER_LOGIN:-"${SCRIPT_DIR}/utils-docker-login.sh"}" || raise 33 "Docker login failed"
 
-docker image pull "${UPDATE_IMAGE}" || raise 34 "Faild to fetch image"
+step "Fetching the updater ${UPDATE_IMAGE}"
+docker image pull --quiet "${UPDATE_IMAGE}" >/dev/null || raise 34 "Failed to fetch image"
 NEW_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "${UPDATE_IMAGE}" 2>/dev/null | cut -d '@' -f 2)
 if [[ -n "${UPDATE_IMAGE_DIGEST}" && "${UPDATE_IMAGE_DIGEST}" != "${NEW_DIGEST}" ]]; then
   raise 30 "Image digest mismatch: ${UPDATE_IMAGE_DIGEST} != ${NEW_DIGEST}"
@@ -89,7 +113,7 @@ touch "${T_DOCKER_CONFIG:-"/root/.docker/config.json"}"
 # brings no daemon along starts a dockerd there, and a bind mount over that
 # path cannot be unlinked, so the daemon never comes up. The updater of an
 # older release - the one a downgrade runs - is such an updater.
-docker run --rm \
+run_updater docker run --rm \
   --pull=never \
   --log-driver=journald \
   --privileged \
@@ -107,7 +131,7 @@ docker run --rm \
 
 DOCKER_EXIT_CODE="$?"
 
-echo "Exit Code: ${DOCKER_EXIT_CODE}"
+[[ "${DOCKER_EXIT_CODE}" == "0" ]] || echo "Exit Code: ${DOCKER_EXIT_CODE}"
 
 SLOT_NEXT="A"
 [[ "${SLOT}" == "A" ]] && SLOT_NEXT="B"
@@ -134,7 +158,7 @@ if [[ "${DOCKER_EXIT_CODE}" = "0" ]]; then
   # /system_next.json - through the symlink, not with mv. This slot's layers
   # stay as they are, for a rollback.
   CONFIG_PATH="${ACTIVE_CONFIG_PATH}" \
-    config_commit "$(cat "${PLAN_PATH}")" "${SLOT_NEXT}" "${NEXT_CONFIG_PATH}"
+    config_commit_file "${PLAN_PATH}" "${SLOT_NEXT}" "${NEXT_CONFIG_PATH}"
   if [[ "$?" == "2" ]]; then
     state '.update_state' "update of slot ${SLOT_NEXT} to ${OS_IMAGE} failed: its configuration could not be written"
     report_err "cuos:update:failed" "Update installed, but the configuration of slot ${SLOT_NEXT} could not be written. Not rebooting"
@@ -146,7 +170,7 @@ if [[ "${DOCKER_EXIT_CODE}" = "0" ]]; then
   state jq '.last_update_date = (now | todate)'
   state '.update_state' 'updated slot '"${SLOT_NEXT}"' to '"${OS_IMAGE}"
   report_info "cuos:update:restart" "Update requires reboot. Rebooting"
-  echo "Rebooting ..."
+  step "Update installed, rebooting into slot ${SLOT_NEXT}"
 
   sync
   reboot

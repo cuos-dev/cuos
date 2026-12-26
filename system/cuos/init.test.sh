@@ -176,7 +176,8 @@ main_mock() {
 
 expect \
   "main --reinit command" \
-  "RESULT123" \
+  "==> Applying the configuration
+RESULT123" \
   main --reinit main_mock 2>/dev/null
 
 export T_FILE_INTERFACES_NEW=/dev/stdout
@@ -279,5 +280,30 @@ expect "config_first_layers: cloud-init wins" \
   '{"os_image":"x","hostname":"from-cloud-init","keyboard_layout":"de"}' \
   sed -n 3p "${LAYERS_TMP}/out"
 rm -rf "${LAYERS_TMP}"
+
+# What init leaves in the journal: the steps and what failed, no trace. The
+# trace carries the configuration, so it is on request and in a file of its own.
+TRACE_TMP="$(mktemp -d)"
+trace_run() {
+  # shellcheck disable=SC2016
+  env -u TEST T_RUN_DIR="${TRACE_TMP}" T_TRACE_REQUEST="${TRACE_TMP}/request" \
+    bash -c '
+      source "$1/init.sh"
+      failing_step() { local secret="CANARY"; [[ -z "${secret}" ]]; }
+      main --reinit failing_step' _ "${SCRIPT_DIR}" 2>&1
+}
+expect "init: a step and its exit code, no trace" \
+  "==> Applying the configuration
+failing_step returned 1" trace_run
+expect "init: no trace file unless asked for" "no" \
+  bash -c '[[ -e "$1" ]] && echo yes || echo no' _ "${TRACE_TMP}/cuos-init.trace"
+touch "${TRACE_TMP}/request"
+expect "init: trace on request, nothing of it in the journal" "0" \
+  bash -c 'grep -c CANARY <<<"$1"' _ "$(trace_run)"
+expect "init: the trace is in the file" "yes" \
+  bash -c 'grep -q CANARY "$1" && echo yes' _ "${TRACE_TMP}/cuos-init.trace"
+expect "init: only its owner reads it" "yes" \
+  bash -c '[[ "$(ls -l "$1")" == -rw-------* ]] && echo yes' _ "${TRACE_TMP}/cuos-init.trace"
+rm -rf "${TRACE_TMP}"
 
 summary

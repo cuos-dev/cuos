@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-set -x
 set -o pipefail
 
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
 # shellcheck source=/dev/null
 source "${SCRIPT_DIR}/utils.sh"
+trace_to_journal
 
 
 CURRENT_SLOT="$(cat "/etc/active_slot" 2>/dev/null || echo "A")"
@@ -43,7 +43,7 @@ IMAGE_VERSION_STRING="${LXC_IMAGE}@${LXC_IMAGE_DIGEST}"
 
 if [[ "${IMAGE_VERSION_STRING}" == "$(cat /etc/image)" ]]; then
   report_info "cuos:update:not_needed" "The system is up-to-date"
-  raise_info 22 "No new image version available. Exiting."
+  raise_info 22 "The system is up to date: ${LXC_IMAGE}"
 fi
 
 # -P: POSIX output, one line per filesystem. Without it df puts a device name
@@ -64,7 +64,8 @@ fi
 
 "${SCRIPT_DIR}/utils-docker-login.sh" || raise 42 "Docker login failed"
 
-docker image pull "${IMAGE_VERSION}" || raise 43 "Faild to fetch image"
+step "Fetching ${IMAGE_VERSION}"
+docker image pull --quiet "${IMAGE_VERSION}" >/dev/null || raise 43 "Failed to fetch image"
 NEW_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_VERSION}" 2>/dev/null | cut -d '@' -f 2)
 if [[ -n "${LXC_IMAGE_DIGEST}" && "${LXC_IMAGE_DIGEST}" != "${NEW_DIGEST}" ]]; then
   raise 30 "Image digest mismatch: ${LXC_IMAGE_DIGEST} != ${NEW_DIGEST}"
@@ -72,7 +73,7 @@ fi
 
 if [[ "${IMAGE_VERSION}@${NEW_DIGEST}" == "$(cat /etc/image)" ]]; then
   report_info "cuos:update:not_needed" "The system is up-to-date"
-  raise_info 22 "No new image version available (post). Exiting."
+  raise_info 22 "The system is up to date: ${LXC_IMAGE}"
 fi
 
 # There is no updater in a container: the image is fetched by the host's
@@ -82,6 +83,7 @@ if [[ "${ACTION}" == "pull" ]]; then
   exit 0
 fi
 
+step "Unpacking the system into slot ${SLOT}"
 rm -Rf /next /prev
 mkdir -p /next
 
@@ -89,13 +91,14 @@ CONTAINER="$(docker create "${IMAGE_VERSION}")"
 if ! docker export "${CONTAINER}" | (cd /next && tar xf -); then
   raise 44 "Failed to export the container"
 fi
-docker rm "${CONTAINER}" \
+docker rm "${CONTAINER}" >/dev/null \
   || raise 45 "Failed to remove the container"
 
 cd /next || exit 127
 rm -Rf .dockerenv sys dev proc data
 cd / || exit 127
 
+step "Preparing the first boot"
 chroot /next /usr/local/cuos/first-run.sh "${SLOT}" "${IMAGE_VERSION}" "${NEW_DIGEST}" \
   || raise 46 "Failed to run first-run script in container"
 
@@ -120,7 +123,7 @@ fi
 # two layers and /system_next.json - through the symlink, which the new root
 # links as well. This root's layers stay as they are, for a rollback.
 CONFIG_PATH="/system.json" \
-  config_commit "$(cat "${PLAN_PATH}")" "${SLOT}" "/system_next.json"
+  config_commit_file "${PLAN_PATH}" "${SLOT}" "/system_next.json"
 if [[ "$?" == "2" ]]; then
   state '.update_state' "update of slot ${SLOT} to ${LXC_IMAGE} failed: its configuration could not be written"
   report_err "cuos:update:failed" "The configuration of slot ${SLOT} could not be written. Not rebooting"
@@ -143,6 +146,6 @@ state '.state' 'updating'
 state jq '.last_update_date = (now | todate)'
 state '.update_state' 'updated slot '"${SLOT}"' to '"${LXC_IMAGE}"
 sync
-echo "Rebooting ..."
+step "Update installed, rebooting into slot ${SLOT}"
 reboot
 

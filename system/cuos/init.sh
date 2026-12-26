@@ -1058,14 +1058,26 @@ init_post() {
   :
 }
 
+# $1 what is being done, then the function that does it. With no trace in the
+# journal, this is what says how far init came and which step went wrong.
+init_step() {
+  local label="$1" rc
+  shift
+  step "${label}"
+  "$@"
+  rc="$?"
+  [[ "${rc}" == "0" ]] || echo "$1 returned ${rc}"
+  return "${rc}"
+}
+
 main() {
-  set -x
+  trace_on_request cuos-init
 
   if [[ "${1:-}" = "--reinit" ]]; then
     export REINIT=1
 
     if [[ -n "${2:-}" && "$(type -t "${2}")" == "function" ]]; then
-      "${2}"
+      init_step "Applying the configuration" "${2}"
       exit "$?"
     fi
   else
@@ -1076,35 +1088,35 @@ main() {
 
   init_pre
 
-  prepare_data_volume
+  init_step "Preparing the data volume" prepare_data_volume
 
-  ensure_docker_config_json
+  init_step "Preparing the docker configuration" ensure_docker_config_json
 
-  ensure_system_config
+  init_step "Reading the configuration" ensure_system_config
 
-  configure_udev
+  init_step "Configuring udev" configure_udev
 
-  set_hostname
+  init_step "Setting the hostname" set_hostname
 
-  configure_network
+  init_step "Configuring the network" configure_network
 
-  configure_ntp
+  init_step "Configuring the time servers" configure_ntp
 
-  import_custom_ca_certs
+  init_step "Importing CA certificates" import_custom_ca_certs
 
-  configure_keyboard
+  init_step "Configuring the keyboard" configure_keyboard
 
-  set_root_password
+  init_step "Setting the root login" set_root_password
 
-  create_ssh_hostkey
+  init_step "Checking the ssh host keys" create_ssh_hostkey
 
-  configure_ssh_server
+  init_step "Configuring the ssh server" configure_ssh_server
 
-  configure_docker
+  init_step "Configuring docker" configure_docker
 
-  create_swap_and_resize_fs
+  init_step "Checking swap and the size of the filesystem" create_swap_and_resize_fs
 
-  start_guest_tools
+  init_step "Starting the guest tools" start_guest_tools
 
   init_post
 

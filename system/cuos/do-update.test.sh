@@ -25,7 +25,7 @@ stub systemd-detect-virt 'echo none'
 stub findmnt 'echo /dev/sda3'
 stub lsblk 'echo sda'
 stub arch 'echo x86_64'
-stub logger ':'
+stub logger '[[ -z "${MOCK_JOURNAL:-}" || "$*" != *cuos-trace* ]] || cat >>"${MOCK_JOURNAL}"'
 stub sync ':'
 stub reboot 'echo reboot >>"${WORK_DIR}/log"'
 stub login 'exit 0'
@@ -33,7 +33,14 @@ stub docker '
 case "$1" in
   image) exit "${MOCK_PULL_RC:-0}" ;;
   inspect) echo "registry.local/cuos/updater@sha256:uuuu" ;;
-  run) echo "run $*" >>"${WORK_DIR}/log"; exit "${MOCK_RUN_RC:-0}" ;;
+  run)
+    echo "run $*" >>"${WORK_DIR}/log"
+    echo "==> Fetching the system"
+    echo "layer noise"
+    echo "+ traced" >&2
+    echo "Error: the reason" >&2
+    echo "docker: no such thing" >&2
+    exit "${MOCK_RUN_RC:-0}" ;;
 esac'
 
 export WORK_DIR
@@ -154,5 +161,35 @@ expect "update: the image is installed already" "rc=22" run update
 
 device
 MOCK_PULL_RC=1 expect "update: the updater cannot be fetched" "rc=34" run update
+
+# What the caller sees, and what the journal gets. The configuration carries
+# secrets, and neither may show one.
+device
+for file in "$(config_remote_path A)" "${WORK_DIR}/run/update.json"; do
+  jq -c '. + {"fleet_secret": "CANARY"}' "${file}" >"${file}.new" && mv "${file}.new" "${file}"
+done
+config_rebuild >/dev/null
+config_plan_update "$(config_read "$(config_remote_path A)")" '{"os_image_version": "v2"}' \
+  >"${WORK_DIR}/run/update.plan"
+# Without TEST, which makes utils.sh print what it would log.
+MOCK_JOURNAL="${WORK_DIR}/journal" env -u TEST bash "${SCRIPT_DIR}/do-update.sh" update \
+  "${WORK_DIR}/run/update.json" "${WORK_DIR}/run/update.plan" >"${WORK_DIR}/terminal" 2>&1
+# logger is a process of its own and may still be writing.
+for _ in {1..50}; do grep -q "reboot" "${WORK_DIR}/journal" 2>/dev/null && break; sleep 0.1; done
+expect "output: the steps, and the updater's" \
+  "==> Fetching the updater registry.local/cuos/updater
+==> Fetching the system
+==> Update installed, rebooting into slot B" grep "^==>" "${WORK_DIR}/terminal"
+expect "output: the updater's error and the docker client's" "2" \
+  grep -cE "^(Error: the reason|docker: no such thing)$" "${WORK_DIR}/terminal"
+expect "output: nothing else but reports" "0" grep -cvE "^(==>|Error:|docker:|\[info\]) " "${WORK_DIR}/terminal"
+expect "trace: in the journal" "yes" \
+  bash -c 'grep -q "^+.*config_commit_file" "$1" && echo yes' _ "${WORK_DIR}/journal"
+expect "trace: goes on after the configuration was written" "yes" \
+  bash -c 'grep -q "^+ reboot" "$1" && echo yes' _ "${WORK_DIR}/journal"
+expect "trace: the secret is in the configuration written" "CANARY" \
+  jq -r .fleet_secret "${T_NEXT_CONFIG_PATH}"
+expect "trace: no secret in it" "0" grep -c CANARY "${WORK_DIR}/journal"
+expect "output: no secret either" "0" grep -c CANARY "${WORK_DIR}/terminal"
 
 summary

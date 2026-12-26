@@ -61,6 +61,44 @@ report_debug() {
 }
 
 
+# One line per step for whoever is watching, marked as in the updater and the
+# factories. Never a configuration value: those carry passwords and tokens.
+step() {
+  echo "==> $*"
+}
+
+# Tracing for a script whose failure cannot be repeated - an update: always on,
+# but in the journal ("journalctl -t cuos-trace") and not on the terminal of
+# whoever called it. The configuration must not reach such a script as a value,
+# only as a path (lib-config.sh does not trace).
+trace_to_journal() {
+  local fd
+  # A logger that is gone must not take the update with it.
+  trap '' PIPE
+  exec {fd}> >(exec logger -t cuos-trace -p daemon.debug >/dev/null 2>&1)
+  BASH_XTRACEFD="${fd}"
+  set -x
+}
+
+# Tracing for a script that handles the configuration: its trace carries every
+# secret in it. Off, unless the file TRACE_REQUEST exists; then it goes to
+# /run/NAME.trace - in memory, root's alone, gone with the next boot.
+#
+# Usage: trace_on_request NAME
+trace_on_request() {
+  local request="${T_TRACE_REQUEST:-"/data/debug-trace"}"
+  local file="${T_RUN_DIR:-"/run"}/$1.trace"
+  local fd
+
+  [[ -e "${request}" ]] || return 0
+  rm -f "${file}"
+  (umask 077 && : >"${file}") || return 0
+  exec {fd}>>"${file}"
+  step "Tracing to ${file}; it contains secrets. Remove ${request} to stop"
+  BASH_XTRACEFD="${fd}"
+  set -x
+}
+
 raise() {
   local code=1
   local message="$*"

@@ -22,6 +22,9 @@
 # "network" is local or remote as a whole. A local value equal to the remote
 # one is dropped on every write: the local layer holds real deviations only.
 #
+# Nothing in here is traced: these functions hold the whole configuration, with
+# every password in it. "local -" gives the caller its tracing back on return.
+#
 # Sourced by utils.sh. Everything below takes and prints JSON; files are read
 # and written only by the functions marked so.
 
@@ -114,29 +117,34 @@ layers_jq() {
 
 # $1 old remote, $2 new remote. Prints the changed paths.
 config_changed() {
+  local -; set +x
   layers_jq -nc --argjson old "$1" --argjson new "$2" 'changed($old; $new)'
 }
 
 # $1 local, $2 changed paths, $3 the remote layer they lead to. Prints the
 # local layer after the change: withdrawn, then normalised.
 config_withdraw() {
+  local -; set +x
   layers_jq -nc --argjson local "$1" --argjson changed "$2" --argjson remote "$3" \
     '$local | withdraw($changed) | normalise($remote)'
 }
 
 # $1 local, $2 remote. Prints the local layer without what remote has anyway.
 config_normalise() {
+  local -; set +x
   layers_jq -nc --argjson local "$1" --argjson remote "$2" '$local | normalise($remote)'
 }
 
 # $1 remote, $2 local. Prints the effective configuration.
 config_effective() {
+  local -; set +x
   jq -n --argjson remote "$1" --argjson local "$2" '$remote * $local'
 }
 
 # $1 effective configuration, $2 local layer to keep ({} if there is none).
 # Prints {remote, local}.
 config_migrate() {
+  local -; set +x
   layers_jq -nc --argjson eff "$1" --argjson local "$2" --argjson seed "${MIGRATION_SEED}" \
     '$eff | migrate($seed + ($local | [leaves]))'
 }
@@ -146,6 +154,7 @@ config_migrate() {
 # {remote: the new remote layer, changed: the paths it changes, and what it
 # was made from: base, config, replace}.
 config_plan_update() {
+  local -; set +x
   layers_jq -nc --argjson remote "$1" --argjson config "$2" --argjson replace "${3:-false}" '
     (if $replace then $config else $remote * $config end) as $new
     | {remote: $new, changed: changed($remote; $new),
@@ -154,6 +163,7 @@ config_plan_update() {
 
 # $1 local layer. Prints its paths, one string each ("network", "a.b").
 config_overrides() {
+  local -; set +x
   layers_jq -nc --argjson local "$1" '$local | overrides'
 }
 
@@ -195,6 +205,7 @@ config_read() {
 # input is not one: "jq ." accepts it and prints nothing, which written out is
 # an empty configuration.
 config_is_object() {
+  local -; set +x
   [[ -n "$1" ]] && jq -e 'type == "object"' <<<"$1" >/dev/null 2>&1
 }
 
@@ -208,6 +219,7 @@ config_is_object() {
 # would replace, and it is bind-mounted into containers, which would go on
 # reading the old inode.
 config_write() {
+  local -; set +x
   local target="$1"
   local mode="${3:-}"
   local tmp
@@ -274,6 +286,7 @@ config_is_foreign() {
 # remembers the checksum of what is there afterwards, written or not. Returns
 # config_write's codes.
 config_write_effective() {
+  local -; set +x
   local rc
 
   config_write "$2" "$3" in-place
@@ -309,6 +322,7 @@ with_layer_lock() {
 # reformatted is not taken over. Keys already local stay local, with the values
 # found. $1 is the effective configuration of this slot.
 config_migrate_if_needed() {
+  local -; set +x
   local effective_path="${1:-"${CONFIG_PATH}"}"
   local slot remote_path local_path layers local_layer remote effective
 
@@ -347,6 +361,7 @@ config_migrate_if_needed() {
 # layers and writes it if it differs. Returns config_write's codes: 0 written - run
 # "init.sh --reinit" -, 1 unchanged, 2 failed.
 config_rebuild() {
+  local -; set +x
   local slot remote local_layer
 
   slot="$(config_active_slot)"
@@ -363,6 +378,7 @@ config_rebuild() {
 # over first, or the rebuild would throw it away. Returns config_rebuild's
 # codes.
 config_local_update() {
+  local -; set +x
   with_layer_lock _config_local_update "$@"
 }
 _config_local_update() {
@@ -385,6 +401,7 @@ _config_local_update() {
 
 # File. $1 is a partial configuration set on the device.
 config_local_patch() {
+  local -; set +x
   config_local_update '. * $patch' --argjson patch "$1"
 }
 
@@ -395,6 +412,7 @@ config_local_patch() {
 # not come back as a setting of this device. A path the edit removed leaves the
 # local layer, so what remote has shows through again.
 config_local_edit() {
+  local -; set +x
   config_local_update 'edit($orig; $edited)' --argjson orig "$1" --argjson edited "$2"
 }
 
@@ -419,7 +437,14 @@ config_local_reset() {
 # the boot rebuild of the slot (init.sh) writes it from them.
 # Returns config_write's codes for the effective configuration.
 config_commit() {
+  local -; set +x
   with_layer_lock _config_commit "$@"
+}
+# The same with the plan in the file $1: for a caller that traces, whose trace
+# would carry the plan as an argument.
+config_commit_file() {
+  local -; set +x
+  config_commit "$(cat -- "$1")" "${@:2}"
 }
 _config_commit() {
   local plan="$1"

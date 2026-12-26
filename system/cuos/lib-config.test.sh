@@ -326,4 +326,25 @@ expect "normalise: an empty object over a value is a setting" '{"foo":{}}' \
 expect "withdraw: the emptied parent goes" '{}' \
   config_withdraw '{"a": {"b": 1}}' '[["a","b"]]' '{"a": {"b": 2}}'
 
+# A caller that traces must not get the configuration into its trace, and must
+# get its tracing back. What is called is what do-update.sh and init.sh call.
+TRACE_DIR="$(mktemp -d)"
+echo '{"os_image": "x", "fleet_secret": "CANARY"}' >"${TRACE_DIR}/system.json"
+config_plan_update '{}' '{"fleet_secret": "CANARY2"}' >"${TRACE_DIR}/plan"
+# shellcheck disable=SC2016
+LAYER_DIR="${TRACE_DIR}" LAYER_LOCK="${TRACE_DIR}/lock" T_FILE_SLOT="${TRACE_DIR}/slot" \
+  CONFIG_PATH="${TRACE_DIR}/system.json" bash -c '
+    source "$1/utils.sh"
+    set -x
+    config_migrate_if_needed
+    config_rebuild
+    config_local_patch "{\"hostname\": \"x\"}"
+    config_commit_file "$2/plan" B "$2/next.json"
+    : still traced' _ "${SCRIPT_DIR}" "${TRACE_DIR}" >/dev/null 2>"${TRACE_DIR}/trace"
+expect "trace: the configuration was committed" "CANARY2" \
+  jq -r .fleet_secret "${TRACE_DIR}/next.json"
+expect "trace: no secret in it" "0" grep -c CANARY "${TRACE_DIR}/trace"
+expect "trace: on again afterwards" "1" grep -c "^+ : still traced" "${TRACE_DIR}/trace"
+rm -rf "${TRACE_DIR}"
+
 summary
