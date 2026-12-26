@@ -1,6 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
+# Shows the message for 30 seconds. The reboot it announces is the caller's: a
+# rollback still has to switch the boot files after this, and a reboot from here
+# would race it.
+
 set -x
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
@@ -39,6 +43,3 @@ term dialog --title "Message" --infobox "$DIALOG_MESSAGE. System will reboot in 
 term dialog --title "Message" --infobox "$DIALOG_MESSAGE. System will reboot in 10sec" 20 55
         sleep 10
 term dialog --title "Message" --infobox "$DIALOG_MESSAGE. System will reboot now" 20 55
-
-sync
-reboot
