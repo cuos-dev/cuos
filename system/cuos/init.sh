@@ -741,7 +741,9 @@ set_root_password() {
 
   usermod -U root
 
-  [[ -z "${REINIT:-}" ]] && report_info "cuos:init:root_access" "Root access is enabled"
+  if [[ -z "${REINIT:-}" ]]; then
+    report_info "cuos:init:root_access" "Root access is enabled"
+  fi
 }
 
 create_ssh_hostkey() {
@@ -1071,9 +1073,9 @@ init_step() {
 }
 
 main() {
-  trace_on_request cuos-init
-
   if [[ "${1:-}" = "--reinit" ]]; then
+    # Of its own name, or every "cuos patch" would take the boot's trace away.
+    trace_on_request cuos-reinit
     export REINIT=1
 
     if [[ -n "${2:-}" && "$(type -t "${2}")" == "function" ]]; then
@@ -1081,6 +1083,7 @@ main() {
       exit "$?"
     fi
   else
+    trace_on_request cuos-init
     report_info "cuos:startup:start" "System starting up ..."
     state jq '.start_date = (now | todate)'
     state jq '.starting = true'
@@ -1113,6 +1116,11 @@ main() {
   init_step "Configuring the ssh server" configure_ssh_server
 
   init_step "Configuring docker" configure_docker
+
+  # At boot app-init.sh does it, before it pulls the app.
+  if [[ -n "${REINIT:-}" ]]; then
+    init_step "Rolling out the registry logins" "${SCRIPT_DIR}/utils-docker-login.sh"
+  fi
 
   init_step "Checking swap and the size of the filesystem" create_swap_and_resize_fs
 

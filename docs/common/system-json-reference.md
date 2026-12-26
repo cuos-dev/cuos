@@ -15,6 +15,7 @@ Schema for configuring CuOS system parameters including networking, update sourc
 |**update\_registry**|`string`|URL of the registry used for system updates (e.g., https://update.example.com)<br/>||
 |**update\_registry\_user**|`string`|Username for accessing the update registry<br/>||
 |**update\_registry\_password**|`string`|Password for accessing the update registry<br/>||
+|[**docker\_registries**](#docker_registries)|`object[]`|Logins for further registries<br/>||
 |**hostname**|`string`|Fully Qualified Domain Name (FQDN) of the system<br/>||
 |[**network**](#network)|`object[]`|List of network interface configurations<br/>||
 |**docker\_net\_space**|`string`|CIDR notation for Docker container network space (e.g., '10.235.240.0/20'). When CuOS itself runs as a Docker container for testing (cuos-release 'tool.sh docker-create', https://github.com/cuos-dev/cuos-release/blob/HEAD/docs/running-in-docker.md), the default is 10.235.224.0/20, apart from the networks of a CuOS host<br/>Default: `"10.235.240.0/20"`<br/>Pattern: `^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$`<br/>||
@@ -48,6 +49,9 @@ Schema for configuring CuOS system parameters including networking, update sourc
 
 ```json
 {
+    "docker_registries": [
+        {}
+    ],
     "network": [
         {
             "dhcp": false
@@ -57,6 +61,31 @@ Schema for configuring CuOS system parameters including networking, update sourc
     "docker_net_space_size": 26,
     "swap_size": 8
 }
+```
+
+   
+<a name="docker_registries"></a>
+## docker\_registries\[\]: array
+
+Logins for further registries
+
+
+**Items**
+
+**Item Properties**
+
+|Name|Type|Description|Required|
+|----|----|-----------|--------|
+|**server**|`string`|Host name of the registry, with its port if it is not 443 (e.g., registry.example.com:5000)<br/>||
+|**user**|`string`|Username for accessing the registry<br/>||
+|**password**|`string`|Password for accessing the registry<br/>||
+
+**Example**
+
+```json
+[
+    {}
+]
 ```
 
    
@@ -109,4 +138,4 @@ SSH public keys accepted for root login, written to /root/.ssh/authorized_keys o
 the schema CuOS validates `system.json` against at boot. Edit the schema, then run
 `npm run docs:system-json`.*
 
-<!-- schema-sha256: edb77c65787b797e02cdec6fb742b422de7cd181ef15e6625a88409a4d8a229c -->
+<!-- schema-sha256: bbd216bb93f0188341180d29a2132e73a4b03a826197c955146781ce4a7708a5 -->

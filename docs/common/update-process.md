@@ -88,13 +88,8 @@ technical detail is in the journal:
 `init.sh` works with the whole configuration, passwords included, so it is not
 traced unless you ask for it: create `/data/debug-trace` and reboot. The trace is
 then in `/run/cuos-init.trace`, readable by root only and gone with the next
-boot. It contains secrets: do not pass it on unread, and remove
+boot; that of the last `cuos patch` is in `/run/cuos-reinit.trace`. It contains secrets: do not pass it on unread, and remove
 `/data/debug-trace` when you are done.
-
-If step 4 fails and the reason is unclear, run `cuos netcheck` (or
-*Diagnostics → Tool: Update Connection Check* on the console): it checks the way
-to the registry step by step and says what to fix — see
-[Update connection check](./cuos-api.md#update-connection-check).
 
 ---
 

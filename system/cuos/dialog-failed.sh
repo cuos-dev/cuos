@@ -42,4 +42,4 @@ term dialog --title "Message" --infobox "$DIALOG_MESSAGE. System will reboot in 
         sleep 10
 term dialog --title "Message" --infobox "$DIALOG_MESSAGE. System will reboot in 10sec" 20 55
         sleep 10
-term dialog --title "Message" --infobox "$DIALOG_MESSAGE. System will reboot now" 20 55
+term dialog --title "Message" --infobox "$DIALOG_MESSAGE. System reboots when this is done" 20 55

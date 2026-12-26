@@ -296,14 +296,14 @@ expect "init: a step and its exit code, no trace" \
   "==> Applying the configuration
 failing_step returned 1" trace_run
 expect "init: no trace file unless asked for" "no" \
-  bash -c '[[ -e "$1" ]] && echo yes || echo no' _ "${TRACE_TMP}/cuos-init.trace"
+  bash -c '[[ -e "$1" ]] && echo yes || echo no' _ "${TRACE_TMP}/cuos-reinit.trace"
 touch "${TRACE_TMP}/request"
 expect "init: trace on request, nothing of it in the journal" "0" \
   bash -c 'grep -c CANARY <<<"$1"' _ "$(trace_run)"
 expect "init: the trace is in the file" "yes" \
-  bash -c 'grep -q CANARY "$1" && echo yes' _ "${TRACE_TMP}/cuos-init.trace"
+  bash -c 'grep -q CANARY "$1" && echo yes' _ "${TRACE_TMP}/cuos-reinit.trace"
 expect "init: only its owner reads it" "yes" \
-  bash -c '[[ "$(ls -l "$1")" == -rw-------* ]] && echo yes' _ "${TRACE_TMP}/cuos-init.trace"
+  bash -c '[[ "$(ls -l "$1")" == -rw-------* ]] && echo yes' _ "${TRACE_TMP}/cuos-reinit.trace"
 rm -rf "${TRACE_TMP}"
 
 summary

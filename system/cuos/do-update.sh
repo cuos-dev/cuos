@@ -15,13 +15,25 @@ fi
 source "${SCRIPT_DIR}/utils.sh"
 trace_to_journal
 
-# $1 a pattern. Passes on the lines a person is to read. The updater traces
-# itself, and all it prints is in the journal already (--log-driver=journald).
+# $1 a pattern. Passes on the lines a person is to read, with the indented lines
+# that continue one. The updater traces itself, and all it prints is in the
+# journal already (--log-driver=journald). Not so what the docker client says:
+# everything after its "docker: " is passed on, but for traced lines.
 only_lines() {
-  local line
+  local line shown="" docker=""
   local -; set +x
-  while IFS= read -r line; do
-    [[ "${line}" =~ $1 ]] && printf '%s\n' "${line}"
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    if [[ "${line}" =~ $1 ]]; then
+      shown=1
+      [[ "${line}" != "docker: "* ]] || docker=1
+    elif [[ "${line}" == "+"* ]]; then
+      shown=""
+    elif [[ -z "${docker}" && ( -z "${shown}" || "${line}" != " "* ) ]]; then
+      shown=""
+    else
+      shown=1
+    fi
+    [[ -z "${shown}" ]] || printf '%s\n' "${line}"
   done
   return 0
 }
@@ -86,13 +98,16 @@ if [[ "${ACTION}" == "update" ]]; then
   state jq '.last_update_check = (now | todate)'
 fi
 
-# The logins are the ones of the configuration to install. The running system
-# goes on with its own, unless the reboot comes first.
-restore_docker_login() {
-  CONFIG_PATH="${ACTIVE_CONFIG_PATH}" "${T_DOCKER_LOGIN:-"${SCRIPT_DIR}/utils-docker-login.sh"}" >/dev/null
-}
-trap restore_docker_login EXIT
-"${T_DOCKER_LOGIN:-"${SCRIPT_DIR}/utils-docker-login.sh"}" || raise 33 "Docker login failed"
+# The configuration to install can name other registry logins than the running
+# one, whose containers go on being pulled meanwhile. So the update gets a docker
+# config of its own, and the system's stays as it is.
+UPDATE_DOCKER_CONFIG="$(mktemp -d "${T_RUN_DIR:-"/run"}/cuos-docker.XXXXXX")" \
+  || raise 33 "Could not create a docker config for the update"
+trap 'rm -rf -- "${UPDATE_DOCKER_CONFIG}"' EXIT
+cp -- "${T_DOCKER_CONFIG:-"/root/.docker/config.json"}" "${UPDATE_DOCKER_CONFIG}/config.json" 2>/dev/null
+export DOCKER_CONFIG="${UPDATE_DOCKER_CONFIG}"
+DOCKER_CONFIG_FILE="${UPDATE_DOCKER_CONFIG}/config.json" \
+  "${T_DOCKER_LOGIN:-"${SCRIPT_DIR}/utils-docker-login.sh"}" || raise 33 "Docker login failed"
 
 step "Fetching the updater ${UPDATE_IMAGE}"
 docker image pull --quiet "${UPDATE_IMAGE}" >/dev/null || raise 34 "Failed to fetch image"
@@ -113,7 +128,6 @@ if [[ "${ACTION}" == "pull" ]]; then
   ENTRYPOINT=(--entrypoint /api/pull)
 fi
 
-touch "${T_DOCKER_CONFIG:-"/root/.docker/config.json"}"
 # The host's docker socket goes in under a name of its own, because
 # /var/run/docker.sock inside the updater has to stay free: an updater that
 # brings no daemon along starts a dockerd there, and a bind mount over that
@@ -124,7 +138,7 @@ run_updater docker run --rm \
   --log-driver=journald \
   --privileged \
   --device "${ROOT_DISK}" \
-  -v "/root/.docker/config.json:/root/.docker/config.json:ro" \
+  -v "${UPDATE_DOCKER_CONFIG}/config.json:/root/.docker/config.json:ro" \
   -v "/var/run/docker.sock:/run/cuos-docker.sock:ro" \
   -v "/usr/local/share/ca-certificates/custom:/usr/local/share/ca-certificates/custom:ro" \
   -v "/etc/image:/etc/image:ro" \

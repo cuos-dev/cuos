@@ -152,7 +152,7 @@ api_update_func() {
   local config_file
   config_file="$(mktemp "${T_RUN_DIR:-"/run"}/cuos-${action}.XXXXXX")" || return 1
 
-  if ! echo "${plan}" >"${config_file}.plan" \
+  if ! (umask 077 && echo "${plan}" >"${config_file}.plan") \
       || ! config_effective "$(jq -c .remote <<<"${plan}")" \
         "$(config_withdraw "$(config_read "$(config_local_path "$(config_active_slot)")")" \
           "$(jq -c .changed <<<"${plan}")" "$(jq -c .remote <<<"${plan}")")" \

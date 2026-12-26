@@ -36,25 +36,33 @@ init_docker_config() {
   fi
 }
 
+# What both filters below read: every login the configuration names, usable or
+# not. Whatever has the wrong type counts as unusable instead of failing: the
+# app does not start before this script succeeds.
+JQ_LOGINS='
+  def server: tostring | sub("^[a-z]+://"; "") | split("/")[0];
+  def usable: type == "object" and all(.server, .user, .password;
+    (type == "string" and . != "") or type == "number");
+  def registries: .docker_registries // [] | if type == "array" then .[] else . end;
+'
+
 # $1 the configuration. Prints the "auths" it asks for: the update registry and
-# docker_registries, which win for the same server. Entries without server, user
-# or password are left out.
+# docker_registries, which win for the same server.
 wanted_auths() {
-  jq -c '
-    def server: tostring | sub("^[a-z]+://"; "") | split("/")[0];
+  jq -c "${JQ_LOGINS}"'
     [{server: ((.update_registry // "") | server),
       user: (.update_registry_user // .update_server_user),
-      password: (.update_registry_password // .update_server_password)}]
-    + (.docker_registries // [])
-    | map(select(all(.server, .user, .password; . != null and . != "")))
-    | map({key: .server, value: {auth: ("\(.user):\(.password)" | @base64)}})
-    | from_entries' "$1"
+      password: (.update_registry_password // .update_server_password)},
+     registries]
+    | map(select(usable))
+    | map({key: (.server | tostring),
+           value: {auth: ("\(.user):\(.password)" | @base64)}})
+    | from_entries' "$1" 2>/dev/null
 }
 
 # $1 the configuration. How many docker_registries wanted_auths leaves out.
 incomplete_registries() {
-  jq '[(.docker_registries // [])[]
-    | select(any(.server, .user, .password; . == null or . == ""))] | length' "$1"
+  jq "${JQ_LOGINS}"'[registries | select(usable | not)] | length' "$1" 2>/dev/null
 }
 
 roll_out_logins() {
@@ -66,7 +74,7 @@ roll_out_logins() {
 
   incomplete="$(incomplete_registries "${CONFIG_PATH}")"
   [[ "${incomplete}" == "0" ]] || report_warning "cuos:docker:incomplete_registry_entry" \
-    "docker_registries: ${incomplete} incomplete, skipped"
+    "docker_registries: ${incomplete} without server, user and password, skipped"
 
   current="$(jq -c '.auths // {}' "${DOCKER_CONFIG_FILE}")"
   if jq -en --argjson a "${auths}" --argjson b "${current}" '$a == $b' >/dev/null; then
@@ -83,9 +91,15 @@ roll_out_logins() {
   echo "Registry logins: $(jq -r 'keys | if length == 0 then "none" else join(", ") end' <<<"${auths}")"
 }
 
-# Main execution
+# Main execution. One at a time: the app start, an update and a patch can meet.
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  init_docker_config "$DOCKER_CONFIG_FILE"
-  roll_out_logins || exit 1
+  mkdir -p "$(dirname "${DOCKER_CONFIG_FILE}")"
+  (
+    if command -v flock >/dev/null 2>&1; then
+      flock -x 200
+    fi
+    init_docker_config "$DOCKER_CONFIG_FILE"
+    roll_out_logins
+  ) 200>"${DOCKER_CONFIG_FILE}.lock" || exit 1
   exit 0
 fi

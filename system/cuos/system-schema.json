@@ -16,6 +16,27 @@
       "type": "string",
       "description": "Password for accessing the update registry"
     },
+    "docker_registries": {
+      "type": "array",
+      "description": "Logins for further registries",
+      "items": {
+        "type": "object",
+        "properties": {
+          "server": {
+            "type": "string",
+            "description": "Host name of the registry, with its port if it is not 443 (e.g., registry.example.com:5000)"
+          },
+          "user": {
+            "type": "string",
+            "description": "Username for accessing the registry"
+          },
+          "password": {
+            "type": "string",
+            "description": "Password for accessing the registry"
+          }
+        }
+      }
+    },
     "hostname": {
       "type": "string",
       "description": "Fully Qualified Domain Name (FQDN) of the system"

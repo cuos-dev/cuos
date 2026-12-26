@@ -62,13 +62,16 @@ if [[ "${ACTION}" == "update" ]]; then
   state jq '.last_update_check = (now | todate)'
 fi
 
-# The logins are the ones of the configuration to install. The running system
-# goes on with its own, unless the reboot comes first.
-restore_docker_login() {
-  CONFIG_PATH="/system.json" "${SCRIPT_DIR}/utils-docker-login.sh" >/dev/null
-}
-trap restore_docker_login EXIT
-"${SCRIPT_DIR}/utils-docker-login.sh" || raise 42 "Docker login failed"
+# The configuration to install can name other registry logins than the running
+# one, whose containers go on being pulled meanwhile. So the update gets a docker
+# config of its own, and the system's stays as it is.
+UPDATE_DOCKER_CONFIG="$(mktemp -d "${T_RUN_DIR:-"/run"}/cuos-docker.XXXXXX")" \
+  || raise 42 "Could not create a docker config for the update"
+trap 'rm -rf -- "${UPDATE_DOCKER_CONFIG}"' EXIT
+cp -- "${T_DOCKER_CONFIG:-"/root/.docker/config.json"}" "${UPDATE_DOCKER_CONFIG}/config.json" 2>/dev/null
+export DOCKER_CONFIG="${UPDATE_DOCKER_CONFIG}"
+DOCKER_CONFIG_FILE="${UPDATE_DOCKER_CONFIG}/config.json" \
+  "${SCRIPT_DIR}/utils-docker-login.sh" || raise 42 "Docker login failed"
 
 step "Fetching ${IMAGE_VERSION}"
 docker image pull --quiet "${IMAGE_VERSION}" >/dev/null || raise 43 "Failed to fetch image"

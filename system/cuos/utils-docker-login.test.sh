@@ -64,8 +64,34 @@ expect "docker_registries wins for the same server" "r.example=own:p" logins
 expect_rc "an incomplete entry is no failure" 0 roll_out \
   '{"docker_registries": [{"server": "a", "user": "", "password": "p"}, {"server": "b", "user": "u"}, {"server": "c", "user": "u", "password": "p"}]}'
 expect "an incomplete entry is skipped" "c=u:p" logins
-expect "and reported" "yes" bash -c 'grep -q "2 incomplete" "$1" && echo yes' _ "${TEST_DIR}/out"
+expect "and reported" "yes" bash -c 'grep -q "docker_registries: 2 without" "$1" && echo yes' _ "${TEST_DIR}/out"
 
+for wrong in '{"server": "a"}' '"SECRET"' '["SECRET", 3, null]' '[{"server": ["a"], "user": "u", "password": "p"}]'; do
+  expect_rc "docker_registries is ${wrong}: no failure" 0 roll_out \
+    "$(jq --argjson wrong "${wrong}" '.docker_registries = $wrong' <<<"${FULL}")"
+  expect "docker_registries is ${wrong}: the other login" "ghcr.io=testuser:testpass" logins
+  expect "docker_registries is ${wrong}: not in the output" "0" grep -c SECRET "${TEST_DIR}/out"
+done
+
+# Twenty at a time, of two configurations: one of them is there afterwards,
+# whole, and so is what is not theirs.
+jq -n '{proxies: {default: {}}}' >"${DOCKER_CONFIG_FILE}"
+echo "${FULL}" >"${TEST_DIR}/a.json"
+jq 'del(.docker_registries)' <<<"${FULL}" >"${TEST_DIR}/b.json"
+together() {
+  local i pids=() failed=0
+  for i in {1..10}; do
+    CONFIG_PATH="${TEST_DIR}/a.json" "${SCRIPT_DIR}/utils-docker-login.sh" >/dev/null 2>&1 & pids+=("$!")
+    CONFIG_PATH="${TEST_DIR}/b.json" "${SCRIPT_DIR}/utils-docker-login.sh" >/dev/null 2>&1 & pids+=("$!")
+  done
+  for i in "${pids[@]}"; do wait "${i}" || failed=$((failed + 1)); done
+  echo "${failed} $(jq -c '.proxies, (.auths["ghcr.io"] != null)' "${DOCKER_CONFIG_FILE}" | xargs)"
+}
+if command -v flock >/dev/null 2>&1; then
+  expect "at the same time: none fails, nothing is lost" "0 {default:{}} true" together
+fi
+
+roll_out '{"docker_registries": [{"server": "c", "user": "u", "password": "p"}]}'
 expect_rc "an unreadable configuration fails" 1 roll_out '{broken'
 expect "and leaves the logins" "c=u:p" logins
 
