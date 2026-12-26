@@ -72,7 +72,7 @@ trap 'rm -rf -- "${UPDATE_DOCKER_CONFIG}"' EXIT
 (
   flock -s 200
   cp -- "${T_DOCKER_CONFIG:-"/root/.docker/config.json"}" "${UPDATE_DOCKER_CONFIG}/config.json"
-) 200>>"${T_DOCKER_CONFIG:-"/root/.docker/config.json"}.lock" 2>/dev/null
+) 2>/dev/null 200>>"${T_DOCKER_CONFIG:-"/root/.docker/config.json"}.lock"
 export DOCKER_CONFIG="${UPDATE_DOCKER_CONFIG}"
 DOCKER_CONFIG_FILE="${UPDATE_DOCKER_CONFIG}/config.json" \
   "${SCRIPT_DIR}/utils-docker-login.sh" || raise 42 "Docker login failed"
