@@ -8,7 +8,7 @@
 #   docker run --rm --device /dev/kvm -v ./output:/output \
 #     --entrypoint /install-in-qemu.sh cuos-qemu-test \
 #     /output/NAME.iso /output/NAME.installed.img 4G
-FROM debian:13.7-slim
+FROM debian:13.8-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     jq netpbm ovmf qemu-system-x86 qemu-utils socat \
